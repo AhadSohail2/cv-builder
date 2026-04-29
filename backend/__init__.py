@@ -1,0 +1,1 @@
+"""FastAPI CV generator backend."""

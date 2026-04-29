@@ -1,0 +1,24 @@
+# Web
+fastapi>=0.110.0
+uvicorn[standard]>=0.27.0
+streamlit>=1.32.0
+requests>=2.31.0
+
+# Validation (email extra pulls in email-validator)
+pydantic[email]>=2.6.0
+
+# Scraping
+beautifulsoup4>=4.12.0
+
+# AI
+openai>=1.30.0
+
+# PDF
+reportlab>=4.1.0
+
+# Optional local env file (backend loads .env if present)
+python-dotenv>=1.0.0
+
+# PostgreSQL (SQLAlchemy ORM + psycopg v3 driver)
+sqlalchemy>=2.0.0
+psycopg[binary]>=3.1.0

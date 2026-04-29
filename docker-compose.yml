@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: cv-builder-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cvbuilder
+      POSTGRES_PASSWORD: cvbuilder
+      POSTGRES_DB: cvbuilder
+    # Host 5435 — common alternatives if busy: 5436, 15432 (match DATABASE_URL)
+    ports:
+      - "5435:5432"
+    volumes:
+      - cv_builder_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cvbuilder -d cvbuilder"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  cv_builder_pgdata:
