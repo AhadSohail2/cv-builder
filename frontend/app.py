@@ -165,6 +165,7 @@ def main() -> None:
                 del st.session_state[k]
             st.rerun()
         st.markdown(f"API: `{API_BASE}`")
+        st.caption("PDF: tab 3 → Export PDF — Compact, Chronological, or Functional (`?format=` on `/export-pdf`).")
 
     tab1, tab2, tab3, tab4 = st.tabs(
         ["1. Profile", "2. Job URL", "3. Generate & preview", "4. Versions"]
@@ -301,6 +302,7 @@ def main() -> None:
                         out = api_post("/generate-cv", body)
                         st.session_state.generated = out
                         st.session_state["edit_full_json"] = json.dumps(out["cv"], indent=2, ensure_ascii=False)
+                        st.session_state.pop("pdf_export_cache", None)
                         st.success("CV generated.")
                     except Exception as e:
                         st.error(str(e))
@@ -341,7 +343,7 @@ def main() -> None:
                 height=320,
                 key="edit_full_json",
             )
-            c1, c2, c3 = st.columns(3)
+            c1, c2 = st.columns(2)
             with c1:
                 if st.button("Apply text edits to CV"):
                     try:
@@ -351,24 +353,11 @@ def main() -> None:
                         updated = api_post("/save-cv-edit", data, params={"session_id": sid})
                         st.session_state.generated = updated
                         st.session_state["edit_full_json"] = json.dumps(data, indent=2, ensure_ascii=False)
+                        st.session_state.pop("pdf_export_cache", None)
                         st.success("Edits saved to API.")
                     except Exception as e:
                         st.error(str(e))
             with c2:
-                pdf_bytes = None
-                try:
-                    pdf_bytes = api_get_bytes("/export-pdf", {"session_id": sid})
-                except Exception:
-                    pass
-                if pdf_bytes:
-                    st.download_button(
-                        "Download PDF",
-                        data=pdf_bytes,
-                        file_name="cv.pdf",
-                        mime="application/pdf",
-                        use_container_width=True,
-                    )
-            with c3:
                 try:
                     md_bytes = api_get_bytes("/export-markdown", {"session_id": sid})
                     st.download_button(
@@ -380,6 +369,83 @@ def main() -> None:
                     )
                 except Exception as e:
                     st.caption(str(e))
+
+            st.markdown("---")
+            st.subheader("Export PDF")
+            st.caption(
+                "Chronological and functional layouts use styled HTML (WeasyPrint). "
+                "Install backend dependencies (`jinja2`, `weasyprint`) and OS fonts/Cairo for those options."
+            )
+            pdf_layout = st.radio(
+                "Layout",
+                ("reportlab", "chronological", "functional"),
+                horizontal=True,
+                format_func=lambda x: {
+                    "reportlab": "Compact",
+                    "chronological": "Chronological",
+                    "functional": "Functional (skills-first)",
+                }[x],
+                key="pdf_layout_choice",
+                help=(
+                    "Compact: plain ReportLab PDF. Chronological: timeline, experience bullets, optional projects. "
+                    "Functional: skills block + short job list + education and certifications."
+                ),
+            )
+            layout_detail = {
+                "reportlab": "Single-column ATS-style PDF (fast, no extra system libraries).",
+                "chronological": "Helvetica-style résumé with full experience and education sections.",
+                "functional": "Skills and achievements up front; brief work history below.",
+            }[pdf_layout]
+            st.caption(layout_detail)
+
+            cache = st.session_state.get("pdf_export_cache")
+            cache_ok = (
+                isinstance(cache, dict)
+                and cache.get("format") == pdf_layout
+                and cache.get("bytes")
+            )
+            if cache_ok:
+                st.success("PDF ready — download below, or change layout and build again.")
+                st.download_button(
+                    "Download PDF",
+                    data=cache["bytes"],
+                    file_name=cache.get("file_name") or f"cv-{pdf_layout}.pdf",
+                    mime="application/pdf",
+                    use_container_width=True,
+                    key="download_pdf_ready",
+                )
+
+            prep_cols = st.columns([1, 2])
+            with prep_cols[0]:
+                build_clicked = st.button(
+                    "Build PDF",
+                    type="primary",
+                    use_container_width=True,
+                    help="Calls the API once and stores the file for download (avoids refetching on every page interaction).",
+                )
+            with prep_cols[1]:
+                if build_clicked:
+                    try:
+                        pdf_bytes = api_get_bytes(
+                            "/export-pdf",
+                            {"session_id": sid, "format": pdf_layout},
+                        )
+                        names = {
+                            "reportlab": f"cv-{sid[:8]}.pdf",
+                            "chronological": f"cv-chronological-{sid[:8]}.pdf",
+                            "functional": f"cv-functional-{sid[:8]}.pdf",
+                        }
+                        st.session_state.pdf_export_cache = {
+                            "format": pdf_layout,
+                            "bytes": pdf_bytes,
+                            "file_name": names[pdf_layout],
+                        }
+                        st.rerun()
+                    except Exception as e:
+                        st.session_state.pop("pdf_export_cache", None)
+                        st.error(str(e))
+                elif not cache_ok:
+                    st.info("Choose a layout and click **Build PDF**, then download.")
 
     with tab4:
         st.subheader("Saved CV versions (this session)")

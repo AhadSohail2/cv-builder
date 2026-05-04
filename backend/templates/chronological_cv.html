@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ personal_info.name }} - CV</title>
+    <style>
+        body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #333; line-height: 1.5; margin: 40px; }
+        h1 { font-size: 28px; margin-bottom: 5px; color: #2c3e50; border-bottom: 2px solid #3498db; padding-bottom: 5px; }
+        h2 { font-size: 18px; color: #2980b9; margin-top: 25px; border-bottom: 1px solid #bdc3c7; padding-bottom: 3px; }
+        .contact-info { font-size: 14px; color: #7f8c8d; margin-bottom: 20px; }
+        .item-header { display: flex; justify-content: space-between; align-items: baseline; font-weight: bold; margin-top: 15px; }
+        .dates { font-style: italic; color: #7f8c8d; font-size: 14px; font-weight: normal; }
+        .company { font-weight: normal; font-size: 15px; color: #34495e; }
+        ul { margin-top: 5px; padding-left: 20px; }
+        li { margin-bottom: 5px; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+    <h1>{{ personal_info.name }}</h1>
+    <div class="contact-info">
+        {{ personal_info.email }} | {{ personal_info.phone }} | {{ personal_info.location }}<br>
+        LinkedIn: {{ personal_info.links.linkedin }} | GitHub: {{ personal_info.links.github }}
+    </div>
+
+    <p style="font-size: 14px;">{{ professional_summary }}</p>
+
+    <h2>Professional Experience</h2>
+    {% for job in experience %}
+    <div>
+        <div class="item-header">
+            <span>{{ job.title }} <span class="company">at {{ job.company }}</span></span>
+            <span class="dates">{{ job.dates }}</span>
+        </div>
+        <ul>
+            {% for bullet in job.bullets %}
+            <li>{{ bullet }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endfor %}
+
+    <h2>Technical Projects</h2>
+    {% for project in projects %}
+    <div>
+        <div class="item-header">
+            <span>{{ project.name }} - <span class="company">{{ project.role }}</span></span>
+        </div>
+        <p style="font-size: 13px; font-style: italic; margin: 2px 0;">Tech Stack: {{ project.technologies_used | join(', ') }}</p>
+        <ul>
+            {% for desc in project.description %}
+            <li>{{ desc }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endfor %}
+
+    <h2>Education</h2>
+    {% for edu in education %}
+    <div class="item-header">
+        <span>{{ edu.degree }} - <span class="company">{{ edu.institution }}</span></span>
+        <span class="dates">{{ edu.dates }}</span>
+    </div>
+    {% if edu.gpa %}
+    <p style="font-size: 14px; margin-top: 2px;">GPA: {{ edu.gpa }}</p>
+    {% endif %}
+    {% endfor %}
+
+</body>
+</html>

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ personal_info.name }} - Functional CV</title>
+    <style>
+        body { font-family: 'Georgia', serif; color: #222; line-height: 1.6; margin: 40px; }
+        h1 { font-size: 32px; text-align: center; margin-bottom: 5px; letter-spacing: 1px; }
+        h2 { font-size: 18px; text-transform: uppercase; letter-spacing: 2px; border-bottom: 1px solid #000; padding-bottom: 3px; margin-top: 30px; }
+        h3 { font-size: 16px; margin-bottom: 5px; color: #444; }
+        .contact-info { text-align: center; font-size: 13px; color: #555; margin-bottom: 25px; }
+        .skill-keywords { font-size: 13px; font-style: italic; color: #666; margin-top: 0; }
+        ul { margin-top: 5px; padding-left: 20px; }
+        li { margin-bottom: 5px; font-size: 14px; }
+        .work-history { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 5px; }
+    </style>
+</head>
+<body>
+
+    <h1>{{ personal_info.name }}</h1>
+    <div class="contact-info">
+        {{ personal_info.email }} &bull; {{ personal_info.phone }} &bull; {{ personal_info.location }}
+    </div>
+
+    <p style="font-size: 14px; text-align: center; max-width: 80%; margin: 0 auto;">{{ professional_summary }}</p>
+
+    <h2>Core Competencies & Skills</h2>
+    {% for skill in skills_functional %}
+    <div>
+        <h3>{{ skill.category }}</h3>
+        <p class="skill-keywords">Proficient in: {{ skill.keywords | join(', ') }}</p>
+        <ul>
+            {% for achievement in skill.achievements %}
+            <li>{{ achievement }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endfor %}
+
+    <h2>Brief Work History</h2>
+    {% for job in experience %}
+    <div class="work-history">
+        <span><strong>{{ job.title }}</strong>, {{ job.company }}</span>
+        <span>{{ job.dates }}</span>
+    </div>
+    {% endfor %}
+
+    <h2>Education & Certifications</h2>
+    {% for edu in education %}
+    <div class="work-history">
+        <span><strong>{{ edu.degree }}</strong>, {{ edu.institution }}</span>
+        <span>{{ edu.dates }}</span>
+    </div>
+    {% endfor %}
+
+</body>
+</html>

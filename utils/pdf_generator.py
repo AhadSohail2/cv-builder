@@ -1,10 +1,13 @@
-"""PDF export for generated CV using ReportLab."""
+"""PDF export for generated CV using ReportLab or Jinja2 + WeasyPrint templates."""
 
 from __future__ import annotations
 
 import io
-from typing import Any
+import re
+from pathlib import Path
+from typing import Any, Literal
 
+from jinja2 import Environment, FileSystemLoader
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_JUSTIFY
 from reportlab.lib.pagesizes import letter
@@ -13,6 +16,151 @@ from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
 from backend.models.schemas import GeneratedCV
+
+_ROOT = Path(__file__).resolve().parent.parent
+_TEMPLATES_DIR = _ROOT / "backend" / "templates"
+
+
+def _date_range(start: str, end: str) -> str:
+    a, b = (start or "").strip(), (end or "").strip()
+    if a and b:
+        return f"{a} – {b}"
+    return a or b
+
+
+def _personal_info_for_templates(cv: GeneratedCV) -> dict[str, Any]:
+    c = cv.contact or {}
+    return {
+        "name": c.get("name", "Candidate"),
+        "email": c.get("email", ""),
+        "phone": c.get("phone", ""),
+        "location": c.get("location", ""),
+        "links": {
+            "linkedin": c.get("linkedin", ""),
+            "github": c.get("github", ""),
+        },
+    }
+
+
+def _experience_rows(cv: GeneratedCV) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for ex in cv.experience:
+        rows.append(
+            {
+                "title": ex.title,
+                "company": ex.company,
+                "dates": _date_range(ex.start_date, ex.end_date),
+                "bullets": list(ex.bullets),
+            }
+        )
+    return rows
+
+
+def _education_chronological(cv: GeneratedCV) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for edu in cv.education:
+        if not isinstance(edu, dict):
+            continue
+        sy, ey = edu.get("start_year"), edu.get("end_year")
+        sy_s = str(sy).strip() if sy not in (None, "") else ""
+        ey_s = str(ey).strip() if ey not in (None, "") else ""
+        dates = _date_range(sy_s, ey_s) if (sy_s or ey_s) else ""
+        deg = (edu.get("degree") or "").strip()
+        field = (edu.get("field") or "").strip()
+        degree_label = f"{deg} {field}".strip() if field else deg
+        gpa = edu.get("gpa")
+        gpa_s = str(gpa).strip() if gpa not in (None, "") else ""
+        out.append(
+            {
+                "degree": degree_label or deg,
+                "institution": str(edu.get("institution", "")),
+                "dates": dates,
+                "gpa": gpa_s,
+            }
+        )
+    return out
+
+
+def _education_functional(cv: GeneratedCV) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for edu in cv.education:
+        if not isinstance(edu, dict):
+            continue
+        sy, ey = edu.get("start_year"), edu.get("end_year")
+        sy_s = str(sy).strip() if sy not in (None, "") else ""
+        ey_s = str(ey).strip() if ey not in (None, "") else ""
+        dates = _date_range(sy_s, ey_s) if (sy_s or ey_s) else ""
+        deg = (edu.get("degree") or "").strip()
+        field = (edu.get("field") or "").strip()
+        degree_label = f"{deg} {field}".strip() if field else deg
+        rows.append(
+            {
+                "degree": degree_label or deg,
+                "institution": str(edu.get("institution", "")),
+                "dates": dates,
+            }
+        )
+    for cert in cv.certifications:
+        if not isinstance(cert, dict):
+            continue
+        name = str(cert.get("name", ""))
+        issuer = str(cert.get("issuer", ""))
+        year = cert.get("year")
+        y = str(year).strip() if year not in (None, "") else ""
+        rows.append(
+            {
+                "degree": name,
+                "institution": issuer or "Certification",
+                "dates": y,
+            }
+        )
+    return rows
+
+
+def _skills_functional_blocks(cv: GeneratedCV) -> list[dict[str, Any]]:
+    achievements: list[str] = []
+    for ex in cv.experience:
+        achievements.extend(ex.bullets)
+    achievements = achievements[:12]
+    if not achievements and cv.professional_summary:
+        achievements = [
+            s.strip()
+            for s in re.split(r"(?<=[.!?])\s+", cv.professional_summary)
+            if s.strip()
+        ][:6]
+    if not achievements:
+        achievements = [cv.professional_summary or "See experience above."]
+    keywords = list(cv.skills_highlighted) if cv.skills_highlighted else ["Professional skills"]
+    return [{"category": "Core competencies", "keywords": keywords, "achievements": achievements}]
+
+
+def build_cv_pdf_html(cv: GeneratedCV, layout: Literal["chronological", "functional"]) -> bytes:
+    """Render CV using Jinja2 HTML templates and WeasyPrint (requires system fonts/Cairo/Pango on Linux)."""
+    from weasyprint import HTML
+
+    env = Environment(loader=FileSystemLoader(str(_TEMPLATES_DIR)))
+    if layout == "chronological":
+        context = {
+            "personal_info": _personal_info_for_templates(cv),
+            "professional_summary": cv.professional_summary,
+            "experience": _experience_rows(cv),
+            "projects": [],
+            "education": _education_chronological(cv),
+        }
+        name = "chronological_cv.html"
+    else:
+        context = {
+            "personal_info": _personal_info_for_templates(cv),
+            "professional_summary": cv.professional_summary,
+            "skills_functional": _skills_functional_blocks(cv),
+            "experience": _experience_rows(cv),
+            "education": _education_functional(cv),
+        }
+        name = "functional_cv.html"
+    rendered = env.get_template(name).render(**context)
+    buf = io.BytesIO()
+    HTML(string=rendered, base_url=str(_TEMPLATES_DIR)).write_pdf(buf)
+    return buf.getvalue()
 
 
 def _p(text: str, style: ParagraphStyle) -> Paragraph:

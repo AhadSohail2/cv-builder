@@ -5,7 +5,7 @@ from backend.db.database import get_db
 from backend.models.schemas import CVVersionEntry, GenerateCVRequest, GenerateCVResponse, GeneratedCV
 from backend.services import workspace_repository as repo
 from utils.ai_generator import compute_keyword_match, cv_to_searchable_text, generate_tailored_cv
-from utils.pdf_generator import build_cv_pdf, cv_to_markdown
+from utils.pdf_generator import build_cv_pdf, build_cv_pdf_html, cv_to_markdown
 
 router = APIRouter(tags=["cv"])
 
@@ -31,19 +31,43 @@ async def generate_cv(body: GenerateCVRequest, db: Session = Depends(get_db)) ->
     return GenerateCVResponse(session_id=body.session_id, cv=cv, keyword_match=match)
 
 
+_PDF_FORMATS = frozenset({"reportlab", "chronological", "functional"})
+
+
 @router.get("/export-pdf")
-async def export_pdf(session_id: str = Query(..., min_length=4), db: Session = Depends(get_db)) -> Response:
+async def export_pdf(
+    session_id: str = Query(..., min_length=4),
+    pdf_format: str = Query(
+        "reportlab",
+        alias="format",
+        description="reportlab (default) | chronological (HTML) | functional (HTML)",
+    ),
+    db: Session = Depends(get_db),
+) -> Response:
+    if pdf_format not in _PDF_FORMATS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid format. Use one of: {', '.join(sorted(_PDF_FORMATS))}.",
+        )
     cv = repo.get_generated(db, session_id)
     if not cv:
         raise HTTPException(status_code=404, detail="No generated CV for this session. Run POST /generate-cv first.")
     try:
-        pdf_bytes = build_cv_pdf(cv)
+        if pdf_format == "reportlab":
+            pdf_bytes = build_cv_pdf(cv)
+            fname = f"cv-{session_id[:8]}.pdf"
+        elif pdf_format == "chronological":
+            pdf_bytes = build_cv_pdf_html(cv, "chronological")
+            fname = f"cv-chronological-{session_id[:8]}.pdf"
+        else:
+            pdf_bytes = build_cv_pdf_html(cv, "functional")
+            fname = f"cv-functional-{session_id[:8]}.pdf"
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"PDF build failed: {e!s}") from e
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="cv-{session_id[:8]}.pdf"'},
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
     )
 
 
